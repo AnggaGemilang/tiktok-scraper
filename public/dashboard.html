@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Monitoring TikTok Scraper</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161923;
+    --panel-border: #262b3a;
+    --text: #e6e8ec;
+    --muted: #8b93a7;
+    --ok: #3ecf8e;
+    --warn: #f5a524;
+    --bad: #f5455b;
+    --accent: #5b8def;
+  }
+  * { box-sizing: border-box; }
+  /* Scrollbar tema gelap, sama untuk halaman, modal, dan blok command. */
+  html { color-scheme: dark; }
+  * { scrollbar-width: thin; scrollbar-color: #3a4157 transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #3a4157; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: #4d5672; background-clip: padding-box; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+  .topbar { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 20px; flex-wrap: wrap; gap: 8px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .panel.full { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--panel-border); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  tr.row-bad { background: rgba(245, 69, 91, 0.12); }
+  tr.row-warn { background: rgba(245, 165, 36, 0.10); }
+  tr.row-off { opacity: 0.55; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge-ok { background: rgba(62, 207, 142, 0.15); color: var(--ok); }
+  .badge-warn { background: rgba(245, 165, 36, 0.15); color: var(--warn); }
+  .badge-bad { background: rgba(245, 69, 91, 0.15); color: var(--bad); }
+  .badge-muted { background: rgba(139, 147, 167, 0.15); color: var(--muted); }
+  .bar-outer { background: #262b3a; border-radius: 6px; height: 8px; overflow: hidden; margin-top: 4px; }
+  .bar-inner { background: var(--accent); height: 100%; }
+  .batch-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .batch-head b { font-size: 14px; }
+  .stat-row { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+  .stat-row b { color: var(--text); }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .err-text { color: var(--bad); font-size: 12px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  code { background: #1f2330; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  #refreshBtn { background: var(--accent); border: none; color: white; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  #refreshBtn:hover { opacity: 0.9; }
+  .detail-btn { background: none; border: 1px solid var(--panel-border); color: var(--muted); padding: 3px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-top: 8px; }
+  .detail-btn:hover { color: var(--text); border-color: var(--accent); }
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 10; }
+  .modal-overlay.open { display: flex; }
+  /* Modal terbuka (yang mana pun): halaman di belakang tidak bisa di-scroll, scrollbar-nya hilang. */
+  html:has(.modal-overlay.open) { overflow: hidden; }
+  .modal-box { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px; padding: 20px; width: 100%; max-width: 760px; }
+  .modal-box-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .modal-box-head b { font-size: 16px; }
+  .modal-close { background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; }
+  .modal-close:hover { color: var(--text); }
+  .modal-desc { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .detail-sub { background: var(--bg); border: 1px solid var(--panel-border); border-radius: 8px; padding: 10px 12px; }
+  .detail-sub h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 8px; }
+  .kv-row { display: flex; justify-content: space-between; font-size: 12.5px; padding: 3px 0; }
+  .kv-row span:first-child { color: var(--muted); text-transform: capitalize; }
+  .topbar-actions { display: flex; gap: 8px; align-items: center; }
+  #guideBtn { background: none; border: 1px solid var(--panel-border); color: var(--text); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  #guideBtn:hover { border-color: var(--accent); }
+  .guide-worker { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 16px; flex-wrap: wrap; }
+  .guide-worker input { background: var(--bg); border: 1px solid var(--panel-border); color: var(--text); padding: 5px 8px; border-radius: 6px; font-size: 13px; width: 130px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .guide-section { margin-bottom: 18px; }
+  .guide-section h3 { font-size: 13px; margin: 0 0 4px; }
+  .guide-note { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; line-height: 1.5; }
+  .guide-note a { color: var(--accent); }
+  .cmd-label { color: var(--muted); font-size: 12px; margin: 8px 0 3px; }
+  .cmd-row { display: flex; gap: 8px; align-items: stretch; }
+  .cmd-row pre { flex: 1; min-width: 0; margin: 0; background: var(--bg); border: 1px solid var(--panel-border); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; white-space: pre; }
+  .copy-btn { background: none; border: 1px solid var(--panel-border); color: var(--muted); border-radius: 6px; cursor: pointer; font-size: 12px; padding: 0 10px; min-width: 64px; }
+  .copy-btn:hover { color: var(--text); border-color: var(--accent); }
+  .copy-btn.copied { color: var(--ok); border-color: var(--ok); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <h1>Monitoring TikTok Scraper</h1>
+    <div class="meta">Auto-refresh tiap 5 detik · update terakhir: <span id="lastUpdate">-</span></div>
+  </div>
+  <div class="topbar-actions">
+    <button id="guideBtn">Panduan command</button>
+    <button id="refreshBtn">Refresh sekarang</button>
+  </div>
+</div>
+
+<div class="panel full" style="margin-bottom:24px;">
+  <h2>⚠ Anomali</h2>
+  <div id="anomalyBox"><div class="empty">Memuat...</div></div>
+</div>
+
+<div class="panel full" style="margin-bottom:24px;">
+  <h2>Worker</h2>
+  <table>
+    <thead>
+      <tr><th>Worker</th><th>Status</th><th>Role</th><th>Session</th><th>Terakhir seen</th></tr>
+    </thead>
+    <tbody id="workerTbody"><tr><td colspan="5" class="empty">Memuat...</td></tr></tbody>
+  </table>
+</div>
+
+<h2>Batch Progress</h2>
+<div class="grid" id="batchGrid"><div class="empty">Memuat...</div></div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal-box">
+    <div class="modal-box-head">
+      <b id="modalTitle">Detail batch</b>
+      <button class="modal-close" id="modalClose">&times;</button>
+    </div>
+    <div class="modal-desc" id="modalDesc"></div>
+    <div id="modalBody"><div class="empty">Memuat...</div></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="guideOverlay">
+  <div class="modal-box">
+    <div class="modal-box-head">
+      <b>Panduan command</b>
+      <button class="modal-close" id="guideClose">&times;</button>
+    </div>
+    <div class="modal-desc">Semua command dijalankan dari folder project tiktok-scraper.</div>
+    <label class="guide-worker">
+      Worker yang dimaksud:
+      <input id="guideWorker" value="worker-1" spellcheck="false" />
+      <span>(command di bawah ikut berubah)</span>
+    </label>
+    <div id="guideBody"></div>
+  </div>
+</div>
+
+<script>
+const STALE_JOB_SECONDS = 20 * 60;          // samain sama default JOB_STALE_MINUTES di env.ts
+const MAX_RETRY = 3;                         // samain sama default MAX_JOB_RETRY di env.ts
+const WORKER_HEARTBEAT_STALE_SECONDS = 120;  // poll loop worker default 3s; >2 menit nggak update = crash/stuck
+
+function timeAgo(iso) {
+  if (!iso) return { text: '-', seconds: Infinity };
+  const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (seconds < 0) return { text: 'baru saja', seconds: 0 };
+  if (seconds < 60) return { text: `${seconds}s lalu`, seconds };
+  if (seconds < 3600) return { text: `${Math.floor(seconds / 60)}m lalu`, seconds };
+  if (seconds < 86400) return { text: `${Math.floor(seconds / 3600)}j lalu`, seconds };
+  return { text: `${Math.floor(seconds / 86400)}h lalu`, seconds };
+}
+
+function fmtDuration(totalSeconds) {
+  if (totalSeconds == null) return '-';
+  const s = Math.floor(totalSeconds);
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${Math.floor(s / 3600)}j ${Math.floor((s % 3600) / 60)}m`;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  return new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'medium' });
+}
+
+function escapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
+  return res.json();
+}
+
+function renderWorkers(workers) {
+  const tbody = document.getElementById('workerTbody');
+  if (!workers.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">Belum ada worker terdaftar (POST /workers)</td></tr>';
+    return { staleWorkers: [] };
+  }
+  const staleWorkers = [];
+  tbody.innerHTML = workers.map((w) => {
+    const ago = timeAgo(w.last_seen_at);
+    const heartbeatStale = ago.seconds > WORKER_HEARTBEAT_STALE_SECONDS;
+    const notReady = !w.session_ready;
+    const notActive = w.status !== 'active';
+    let rowClass = '';
+    // stopped_at terisi = worker dimatikan rapi (SIGINT/SIGTERM) -> sengaja, bukan
+    // anomali. Heartbeat basi TANPA stopped_at = mati mendadak.
+    const stoppedOnPurpose = heartbeatStale && !!w.stopped_at;
+    if (stoppedOnPurpose) rowClass = 'row-off';
+    else if (heartbeatStale) { rowClass = 'row-bad'; staleWorkers.push({ ...w, ago }); }
+    else if (notReady || notActive) rowClass = 'row-warn';
+
+    // 'cooldown' juga dipakai otomatis saat worker kena captcha (lihat catatan notes).
+    const statusBadge = notActive
+      ? `<span class="badge badge-bad" title="${escapeHtml(w.notes || '')}">${escapeHtml(w.status)}</span>`
+      : `<span class="badge badge-ok">active</span>`;
+    const sessionBadge = notReady
+      ? `<span class="badge badge-warn">belum ready</span>`
+      : `<span class="badge badge-ok">ready</span>`;
+    const seenBadge = stoppedOnPurpose
+      ? `<span class="badge badge-muted">dimatikan sengaja · ${timeAgo(w.stopped_at).text}</span>`
+      : heartbeatStale
+        ? `<span class="badge badge-bad">mati mendadak? · ${ago.text}</span>`
+        : `<span class="badge badge-muted">${ago.text}</span>`;
+
+    return `<tr class="${rowClass}">
+      <td><code>${escapeHtml(w.worker_key)}</code></td>
+      <td>${statusBadge}</td>
+      <td>${escapeHtml(w.worker_role)}</td>
+      <td>${sessionBadge}</td>
+      <td>${seenBadge}</td>
+    </tr>`;
+  }).join('');
+  return { staleWorkers };
+}
+
+function searchesDone(searches) {
+  return (searches.by_status.done || 0) + (searches.by_status.phase1_done || 0);
+}
+
+function renderBatches(batches) {
+  const grid = document.getElementById('batchGrid');
+  if (!batches.length) {
+    grid.innerHTML = '<div class="empty">Belum ada batch (POST /batches)</div>';
+    return;
+  }
+  grid.innerHTML = batches.map(({ batch, searches, results, timing }) => {
+    const done = searchesDone(searches);
+    const failed = searches.by_status.failed || 0;
+    const pct = searches.total > 0 ? Math.round((done / searches.total) * 100) : 0;
+    const statusBadge = timing.is_finished
+      ? '<span class="badge badge-ok">selesai</span>'
+      : '<span class="badge badge-warn">berjalan</span>';
+    const failBadge = failed > 0 ? `<span class="badge badge-bad">${failed} gagal</span>` : '';
+
+    return `<div class="panel">
+      <div class="batch-head">
+        <b>${escapeHtml(batch.label)}</b>
+        <div>${statusBadge} ${failBadge}</div>
+      </div>
+      <div class="bar-outer"><div class="bar-inner" style="width:${pct}%"></div></div>
+      <div class="stat-row">
+        <span>Search: <b>${done}/${searches.total}</b> (${pct}%)</span>
+        <span>Video: <b>${results.videos.total}</b></span>
+        <span>Komentar: <b>${results.comments.total}</b></span>
+        <span>Durasi: <b>${fmtDuration(timing.elapsed_seconds)}</b></span>
+      </div>
+      <button class="detail-btn" data-batch-id="${batch.id}">Lihat detail</button>
+    </div>`;
+  }).join('');
+}
+
+function renderAnomalies({ staleWorkers, staleJobs, riskyJobs, failedJobs }) {
+  const box = document.getElementById('anomalyBox');
+  const items = [];
+  for (const w of staleWorkers) {
+    items.push(`<div><span class="badge badge-bad">worker mati mendadak?</span> <code>${escapeHtml(w.worker_key)}</code>, belum heartbeat sejak ${w.ago.text} (bukan dimatikan rapi)</div>`);
+  }
+  for (const j of staleJobs) {
+    items.push(`<div><span class="badge badge-bad">job macet</span> job #${j.id} (${escapeHtml(j.video_id)}) sudah "processing" ${timeAgo(j.claimed_at).text} di worker <code>${escapeHtml(j.worker_id)}</code></div>`);
+  }
+  for (const j of riskyJobs) {
+    items.push(`<div><span class="badge badge-warn">hampir give-up</span> job #${j.id} retry ${j.retry_count}/${MAX_RETRY}${j.last_error ? ', <span class="err-text">' + escapeHtml(j.last_error) + '</span>' : ''}</div>`);
+  }
+  for (const j of failedJobs) {
+    items.push(`<div><span class="badge badge-bad">gagal</span> job #${j.id} (${escapeHtml(j.video_id)})${j.last_error ? ', <span class="err-text">' + escapeHtml(j.last_error) + '</span>' : ''}</div>`);
+  }
+  box.innerHTML = items.length
+    ? items.join('')
+    : '<div class="empty">Tidak ada kejanggalan terdeteksi 👍</div>';
+}
+
+async function refresh() {
+  try {
+    const [workersRes, batchesRes, processingRes, failedRes] = await Promise.all([
+      fetchJson('/workers'),
+      fetchJson('/batches/insights'),
+      fetchJson('/jobs?status=processing&limit=200'),
+      fetchJson('/jobs?status=failed&limit=20'),
+    ]);
+
+    const { staleWorkers } = renderWorkers(workersRes.data || []);
+    renderBatches(batchesRes.data || []);
+
+    const processingJobs = processingRes.data || [];
+    const staleJobs = processingJobs.filter((j) => timeAgo(j.claimed_at).seconds > STALE_JOB_SECONDS);
+    const riskyJobs = processingJobs
+      .filter((j) => j.retry_count >= MAX_RETRY - 1)
+      .concat((failedRes.data || []).filter((j) => j.retry_count >= MAX_RETRY - 1));
+    const failedJobs = (failedRes.data || []).slice(0, 10);
+
+    renderAnomalies({ staleWorkers, staleJobs, riskyJobs, failedJobs });
+    document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString('id-ID');
+  } catch (err) {
+    document.getElementById('lastUpdate').textContent = `error: ${err.message}`;
+  }
+}
+
+function renderKvRows(rec) {
+  const entries = Object.entries(rec || {});
+  if (!entries.length) return '<div class="kv-row"><span>-</span><span>0</span></div>';
+  return entries
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<div class="kv-row"><span>${escapeHtml(k.replace(/_/g, ' '))}</span><span><b>${v}</b></span></div>`)
+    .join('');
+}
+
+// Estimasi ETA: throughput = search done / durasi berjalan, dipakai untuk
+// memproyeksikan sisa search. Kalau semua search sudah habis tapi video
+// (Phase 2: drain komentar) masih pending/processing, pakai basis video.
+function computeEta(timing, searches, videos) {
+  if (timing.is_finished || !timing.started_at) return null;
+  const elapsed = timing.elapsed_seconds;
+  if (!elapsed || elapsed <= 0) return null;
+
+  const total = searches.total;
+  const done = searchesDone(searches);
+  const remaining = total - done;
+  if (done > 0 && remaining > 0) {
+    const rate = done / elapsed;
+    const etaSeconds = remaining / rate;
+    return { unitLabel: 'Search', remaining, totalCount: total, ratePerHour: rate * 3600, etaSeconds, byVideos: false };
+  }
+
+  const byStatus = videos.by_status || {};
+  const vDone = byStatus.done || 0;
+  const vRemaining = (byStatus.pending || 0) + (byStatus.processing || 0);
+  if (vDone <= 0 || vRemaining <= 0) return null;
+  const rate = vDone / elapsed;
+  const etaSeconds = vRemaining / rate;
+  return { unitLabel: 'Video', remaining: vRemaining, totalCount: vDone + vRemaining, ratePerHour: rate * 3600, etaSeconds, byVideos: true };
+}
+
+function renderBatchDetail(detail) {
+  const { batch, summary, searches, results, timing } = detail;
+  document.getElementById('modalTitle').textContent = batch.label;
+  document.getElementById('modalDesc').textContent = batch.description || `Batch #${batch.id}`;
+
+  const finishedBadge = timing.is_finished
+    ? '<span class="badge badge-ok">selesai</span>'
+    : '<span class="badge badge-warn">berjalan</span>';
+
+  const eta = computeEta(timing, searches, results.videos);
+  const etaBlock = timing.is_finished
+    ? ''
+    : eta
+      ? `<div class="detail-sub">
+          <h3>Estimasi selesai${eta.byVideos ? ' (basis video, search sudah habis)' : ''}</h3>
+          <div class="kv-row"><span>${eta.unitLabel} sisa</span><span><b>${eta.remaining}</b> dari ${eta.totalCount}</span></div>
+          <div class="kv-row"><span>Throughput</span><span><b>${eta.ratePerHour.toFixed(1)}</b>/jam</span></div>
+          <div class="kv-row"><span>Sisa waktu (estimasi)</span><span><b>${fmtDuration(eta.etaSeconds)}</b></span></div>
+          <div class="kv-row"><span>Perkiraan selesai</span><span><b>${fmtDate(new Date(Date.now() + eta.etaSeconds * 1000).toISOString())}</b></span></div>
+        </div>`
+      : `<div class="detail-sub">
+          <h3>Estimasi selesai</h3>
+          <div class="empty">Belum cukup data buat estimasi.</div>
+        </div>`;
+
+  const searchRows = (searches.items || []).map((s) => `
+    <tr><td>#${s.id}</td><td>${escapeHtml(s.query)}</td><td>${escapeHtml(s.status)}</td><td>${s.videos_done}/${s.videos}</td></tr>`).join('');
+
+  document.getElementById('modalBody').innerHTML = `
+    <div class="detail-grid">
+      <div class="detail-sub">
+        <h3>Timing ${finishedBadge}</h3>
+        <div class="kv-row"><span>Dibuat</span><span>${fmtDate(batch.created_at)}</span></div>
+        <div class="kv-row"><span>Mulai job</span><span>${fmtDate(timing.started_at)}</span></div>
+        <div class="kv-row"><span>Selesai</span><span>${fmtDate(timing.finished_at)}</span></div>
+        <div class="kv-row"><span>Durasi</span><span><b>${timing.elapsed_human ?? fmtDuration(timing.elapsed_seconds)}</b></span></div>
+      </div>
+      ${etaBlock}
+      <div class="detail-sub">
+        <h3>Summary (video sudah di-dedup)</h3>
+        <div class="kv-row"><span>Total video</span><span><b>${summary.total_videos}</b></span></div>
+        <div class="kv-row"><span>Total komentar</span><span><b>${summary.total_comments}</b></span></div>
+        <div class="kv-row"><span>Total baris</span><span><b>${summary.total_rows}</b></span></div>
+      </div>
+      <div class="detail-sub">
+        <h3>Searches (total: ${searches.total})</h3>
+        ${renderKvRows(searches.by_status)}
+      </div>
+      <div class="detail-sub">
+        <h3>Video, by status</h3>
+        ${renderKvRows(results.videos.by_status)}
+      </div>
+      <div class="detail-sub">
+        <h3>Video, by job type</h3>
+        ${renderKvRows(results.videos.by_job_type)}
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>ID</th><th>Query</th><th>Status</th><th>Video done</th></tr></thead>
+      <tbody>${searchRows || '<tr><td colspan="4" class="empty">Belum ada search</td></tr>'}</tbody>
+    </table>
+  `;
+}
+
+let openBatchId = null;
+
+async function loadBatchDetail(id) {
+  try {
+    const res = await fetchJson(`/batches/${id}/insights`);
+    renderBatchDetail(res.data);
+  } catch (err) {
+    document.getElementById('modalBody').innerHTML = `<div class="empty">Gagal load: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function openModal(id) {
+  openBatchId = id;
+  document.getElementById('modalOverlay').classList.add('open');
+  document.getElementById('modalBody').innerHTML = '<div class="empty">Memuat...</div>';
+  loadBatchDetail(id);
+}
+
+function closeModal() {
+  openBatchId = null;
+  document.getElementById('modalOverlay').classList.remove('open');
+}
+
+document.getElementById('batchGrid').addEventListener('click', (e) => {
+  const btn = e.target.closest('.detail-btn');
+  if (btn) openModal(btn.dataset.batchId);
+});
+document.getElementById('modalClose').addEventListener('click', closeModal);
+document.getElementById('modalOverlay').addEventListener('click', (e) => {
+  if (e.target.id === 'modalOverlay') closeModal();
+});
+
+// ---- Panduan command (statis, {w} diganti nama worker dari input) ----
+const GUIDE = [
+  {
+    title: '1. Nyalain',
+    note: 'Jalankan tiap proses di terminal terpisah. Worker hanya claim job kalau session_ready=true.',
+    cmds: [
+      ['Inisialisasi / update schema DB (aman diulang)', 'npm run db:init'],
+      ['API + dashboard', 'npm run api'],
+      ['Scheduler (auto-scrape berkala)', 'npm run scheduler'],
+      ['Anomaly notifier (Telegram)', 'npm run notifier'],
+      ['Satu worker', '$env:WORKER_ID="{w}"; npm run worker'],
+    ],
+  },
+  {
+    title: '2. Login sesi TikTok (worker baru / sesi expired)',
+    note: 'Daftarkan worker dulu lewat POST /workers, lalu jalankan command ini, login TikTok di browser yang terbuka, tekan Enter di terminal setelah feed terlihat.',
+    cmds: [['', 'npm run session -- {w}']],
+  },
+  {
+    title: '3. Buat batch lalu daftarkan search',
+    note: 'Batch wajib ada sebelum POST /searches. whitelist = kata dari query yang boleh tidak muncul di caption video.',
+    cmds: [
+      ['Buat batch', `curl -X POST http://localhost:3002/batches -H 'Content-Type: application/json' -d '{"label":"batch-1"}'`],
+      ['Daftarkan search', `curl -X POST http://localhost:3002/searches -H 'Content-Type: application/json' -d '{"batchId":1,"query":"contoh keyword","whitelist":[]}'`],
+    ],
+  },
+  {
+    title: '4. Export',
+    note: 'Hasil ditulis ke export/ (xlsx), export-csv/, export-json/ dengan struktur <batch>/<query>/. Video dalam satu batch di-dedup per video_id.',
+    cmds: [
+      ['Export 1 batch (Excel)', 'curl http://localhost:3002/batches/1/export'],
+      ['Export 1 batch (CSV)', 'curl http://localhost:3002/batches/1/export/csv'],
+      ['Export 1 batch (JSON)', 'curl http://localhost:3002/batches/1/export/json'],
+    ],
+  },
+  {
+    title: '5. Captcha / worker cooldown',
+    note: 'Worker yang kena captcha otomatis masuk status cooldown. Setelah yakin captcha reda, set balik ke active.',
+    cmds: [['Aktifkan lagi', `curl -X PATCH http://localhost:3002/workers/{w} -H 'Content-Type: application/json' -d '{"status":"active"}'`]],
+  },
+];
+
+function renderGuide() {
+  const worker = document.getElementById('guideWorker').value.trim() || 'worker-1';
+  const fill = (s) => s.replaceAll('{w}', worker);
+  document.getElementById('guideBody').innerHTML = GUIDE.map((sec) => {
+    const note = sec.note ? `<p class="guide-note">${escapeHtml(fill(sec.note))}</p>` : '';
+    const cmds = sec.cmds.map(([label, cmd]) => `
+      ${label ? `<div class="cmd-label">${escapeHtml(label)}</div>` : ''}
+      <div class="cmd-row"><pre>${escapeHtml(fill(cmd))}</pre><button class="copy-btn">Copy</button></div>
+    `).join('');
+    return `<div class="guide-section"><h3>${escapeHtml(sec.title)}</h3>${note}${cmds}</div>`;
+  }).join('');
+}
+
+// navigator.clipboard cuma ada di https/localhost; dashboard bisa dibuka lewat
+// http://<ip>:3002, jadi perlu fallback execCommand.
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  if (!ok) throw new Error('copy gagal');
+}
+
+function closeGuide() {
+  document.getElementById('guideOverlay').classList.remove('open');
+}
+
+document.getElementById('guideBtn').addEventListener('click', () => {
+  renderGuide();
+  document.getElementById('guideOverlay').classList.add('open');
+});
+document.getElementById('guideClose').addEventListener('click', closeGuide);
+document.getElementById('guideOverlay').addEventListener('click', (e) => {
+  if (e.target.id === 'guideOverlay') closeGuide();
+});
+document.getElementById('guideWorker').addEventListener('input', renderGuide);
+document.getElementById('guideBody').addEventListener('click', async (e) => {
+  const btn = e.target.closest('.copy-btn');
+  if (!btn) return;
+  try {
+    await copyText(btn.previousElementSibling.textContent);
+    btn.textContent = 'Tersalin';
+    btn.classList.add('copied');
+  } catch {
+    btn.textContent = 'Gagal';
+  }
+  setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  closeGuide();
+  closeModal();
+});
+
+document.getElementById('refreshBtn').addEventListener('click', refresh);
+refresh();
+setInterval(() => {
+  refresh();
+  if (openBatchId) loadBatchDetail(openBatchId);
+}, 5000);
+</script>
+
+</body>
+</html>

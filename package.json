@@ -1,0 +1,37 @@
+{
+  "name": "tiktok-scraper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TikTok scraper — keyword search, Postgres job queue, multi-worker, 2 phase (discovery + comment drain)",
+  "main": "dist/api/server.js",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/commentExpand.test.js test/phase2.test.js",
+    "api": "tsx src/api/server.ts",
+    "api:dev": "tsx watch src/api/server.ts",
+    "worker": "tsx src/workers/worker.ts",
+    "worker:dev": "tsx watch src/workers/worker.ts",
+    "scheduler": "tsx src/workers/scheduler.ts",
+    "scheduler:dev": "tsx watch src/workers/scheduler.ts",
+    "notifier": "tsx src/workers/anomalyNotifier.ts",
+    "db:init": "tsx src/db/init.ts",
+    "session": "tsx src/scripts/init-session.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
+    "express": "^5.2.1",
+    "pg": "^8.13.3",
+    "playwright": "^1.61.1",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2"
+  },
+  "devDependencies": {
+    "@types/exceljs": "^0.5.3",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.1.1",
+    "@types/pg": "^8.11.11",
+    "tsx": "^4.23.1",
+    "typescript": "^5.8.2"
+  }
+}

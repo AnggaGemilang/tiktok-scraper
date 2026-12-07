@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+sessions/
+debug/
+export/
+export-csv/
+export-json/
+*.log
+.DS_Store
